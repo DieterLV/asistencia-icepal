@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Registrar Asistencia - ICEPAL</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center">
+  <div class="max-w-md w-full bg-white rounded-3xl shadow-2xl p-10">
+    <div class="text-center mb-10">
+      <h1 class="text-4xl font-bold text-indigo-700">ICEPAL</h1>
+      <p class="text-gray-600 mt-2">Registro de Asistencia</p>
+    </div>
+
+    <div class="space-y-6">
+      <input type="text" id="codigoInput" placeholder="Ingresa el código de clase" 
+             class="w-full p-5 text-2xl text-center font-mono border-2 border-gray-300 rounded-2xl focus:border-indigo-500 focus:outline-none uppercase">
+      
+      <button onclick="registrarAsistencia()" 
+              class="w-full bg-green-600 hover:bg-green-700 text-white py-5 rounded-2xl font-bold text-xl">
+        Registrar Asistencia
+      </button>
+    </div>
+
+    <div id="mensaje" class="mt-8 text-center min-h-[80px]"></div>
+  </div>
+
+  <script type="module">
+    import { auth, db } from './js/firebase-config.js';
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { collection, addDoc, query, where, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    onAuthStateChanged(auth, (user) => {
+      if (!user) window.location.href = "login.html";
+    });
+
+    window.registrarAsistencia = async () => {
+      const codigo = document.getElementById('codigoInput').value.trim().toUpperCase();
+      const mensajeDiv = document.getElementById('mensaje');
+      mensajeDiv.innerHTML = "";
+
+      if (!codigo) {
+        mensajeDiv.innerHTML = `<p class="text-red-600 font-semibold">⚠️ Ingresa el código</p>`;
+        return;
+      }
+
+      try {
+        // Buscar la clase activa con ese código
+        const q = query(collection(db, "clases"), where("codigo", "==", codigo));
+        const snapshot = await getDocs(q);
+
+        if (snapshot.empty) {
+          mensajeDiv.innerHTML = `<p class="text-red-600 font-semibold">❌ Código inválido o expirado</p>`;
+          return;
+        }
+
+        const claseDoc = snapshot.docs[0];
+        const clase = claseDoc.data();
+
+        // Verificar si el código ya expiró
+        if (new Date() > new Date(clase.expiracion)) {
+          mensajeDiv.innerHTML = `<p class="text-red-600 font-semibold">⏰ El código ha expirado</p>`;
+          return;
+        }
+
+        // Registrar asistencia
+        await addDoc(collection(db, "asistencias"), {
+          codigoClase: codigo,
+          claseId: claseDoc.id,
+          estudianteUid: auth.currentUser.uid,
+          nombreEstudiante: auth.currentUser.email.split('@')[0],
+          carrera: clase.carrera || "No especificada",
+          materia: clase.materia,
+          horaRegistro: serverTimestamp(),
+          estado: "Presente",
+          fecha: new Date().toISOString().split('T')[0]
+        });
+
+        mensajeDiv.innerHTML = `
+          <p class="text-green-600 text-2xl font-bold">✅ Asistencia registrada correctamente</p>
+          <p class="text-gray-600 mt-3">Bienvenido a la clase de <strong>${clase.materia}</strong></p>
+        `;
+
+        document.getElementById('codigoInput').value = "";
+
+      } catch (error) {
+        console.error(error);
+        mensajeDiv.innerHTML = `<p class="text-red-600">Error del sistema: ${error.message}</p>`;
+      }
+    };
+  </script>
+</body>
+</html>

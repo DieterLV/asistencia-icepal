@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Estudiante - ICEPAL</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100">
+  <div class="flex h-screen">
+    <!-- Sidebar -->
+    <div class="w-72 bg-indigo-800 text-white">
+      <div class="p-6 border-b border-indigo-700">
+        <h1 class="text-3xl font-bold">ICEPAL</h1>
+        <p class="text-indigo-300 text-sm">Estudiante</p>
+      </div>
+      <nav class="mt-6">
+        <a href="#" class="flex items-center gap-3 px-6 py-4 bg-indigo-700">
+          <i class="fas fa-home"></i> Mi Dashboard
+        </a>
+        <a onclick="irARegistrarAsistencia()" class="flex items-center gap-3 px-6 py-4 hover:bg-indigo-700 cursor-pointer">
+          <i class="fas fa-qrcode"></i> Registrar Asistencia
+        </a>
+        <a onclick="cerrarSesion()" class="flex items-center gap-3 px-6 py-4 hover:bg-indigo-700 cursor-pointer">
+          <i class="fas fa-sign-out-alt"></i> Cerrar Sesión
+        </a>
+      </nav>
+    </div>
+
+    <!-- Contenido Principal -->
+    <div class="flex-1 overflow-auto p-8">
+      <div class="max-w-4xl mx-auto">
+        <h2 class="text-3xl font-bold mb-8">Bienvenido, <span id="nombreEstudiante" class="text-indigo-600"></span></h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+          <div class="bg-white rounded-3xl shadow p-6 text-center">
+            <p class="text-gray-500">Asistencia General</p>
+            <p id="porcentajeAsistencia" class="text-5xl font-bold text-green-600 mt-2">85%</p>
+          </div>
+          <div class="bg-white rounded-3xl shadow p-6 text-center">
+            <p class="text-gray-500">Clases Asistidas</p>
+            <p id="clasesAsistidas" class="text-5xl font-bold text-indigo-600 mt-2">17</p>
+          </div>
+          <div class="bg-white rounded-3xl shadow p-6 text-center">
+            <p class="text-gray-500">Carrera</p>
+            <p id="carreraEstudiante" class="text-xl font-semibold mt-4"></p>
+          </div>
+        </div>
+
+        <!-- Botón Principal -->
+        <div class="bg-white rounded-3xl shadow p-10 text-center mb-10">
+          <h3 class="text-2xl font-semibold mb-4">¿Estás en clase ahora?</h3>
+          <button onclick="irARegistrarAsistencia()" 
+                  class="bg-green-600 hover:bg-green-700 text-white text-xl font-bold py-6 px-16 rounded-2xl shadow-lg transition-all">
+            📍 Registrar Asistencia Ahora
+          </button>
+        </div>
+
+        <!-- Historial reciente -->
+        <div class="bg-white rounded-3xl shadow p-8">
+          <h3 class="text-xl font-semibold mb-6">Historial Reciente</h3>
+          <div id="historialAsistencia" class="space-y-3">
+            <!-- Se llenará dinámicamente -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { auth } from './js/firebase-config.js';
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+    onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        window.location.href = "login.html";
+        return;
+      }
+
+      document.getElementById('nombreEstudiante').textContent = user.email.split('@')[0];
+      document.getElementById('carreraEstudiante').textContent = "Sistemas"; // Luego lo sacaremos de Firestore
+    });
+
+    window.irARegistrarAsistencia = () => {
+      window.location.href = "asistencia.html";
+    };
+
+    window.cerrarSesion = () => {
+      if (confirm("¿Cerrar sesión?")) window.location.href = "login.html";
+    };
+  </script>
+</body>
+</html>

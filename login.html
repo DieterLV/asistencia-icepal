@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - ICEPAL</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center py-8">
+  <div class="max-w-md w-full bg-white rounded-3xl shadow-2xl overflow-hidden">
+    <div class="bg-indigo-700 text-white p-8 text-center">
+      <h1 class="text-4xl font-bold">Instituto ICEPAL</h1>
+      <p class="mt-2 opacity-90">Control de Asistencia por Código</p>
+    </div>
+
+    <div class="p-8">
+      <div class="grid grid-cols-2 gap-3 mb-8">
+        <button onclick="mostrarLogin()" class="py-4 font-semibold rounded-2xl bg-indigo-600 text-white">Iniciar Sesión</button>
+        <button onclick="mostrarRegistro()" class="py-4 font-semibold rounded-2xl border border-gray-300">Crear Cuenta</button>
+      </div>
+
+      <!-- LOGIN -->
+      <div id="formLogin">
+        <h2 class="text-2xl font-semibold mb-6 text-center">Iniciar Sesión</h2>
+        
+        <button onclick="loginConGoogle()" class="w-full flex items-center justify-center gap-3 bg-white border border-gray-300 hover:bg-gray-50 py-4 rounded-2xl mb-6">
+          <i class="fab fa-google text-red-500 text-xl"></i>
+          <span>Continuar con Google</span>
+        </button>
+
+        <div class="flex items-center gap-3 my-4">
+          <div class="h-px bg-gray-300 flex-1"></div>
+          <span class="text-gray-500 text-sm">o</span>
+          <div class="h-px bg-gray-300 flex-1"></div>
+        </div>
+
+        <input type="email" id="loginEmail" placeholder="Correo electrónico" class="w-full p-4 border border-gray-300 rounded-2xl mb-3">
+        <input type="password" id="loginPassword" placeholder="Contraseña" class="w-full p-4 border border-gray-300 rounded-2xl mb-6">
+
+        <button onclick="iniciarSesion()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-4 rounded-2xl font-bold text-lg">
+          Entrar al Sistema
+        </button>
+      </div>
+
+      <!-- REGISTRO -->
+      <div id="formRegistro" class="hidden">
+        <h2 class="text-2xl font-semibold mb-6 text-center">Crear Cuenta</h2>
+        <div class="grid grid-cols-2 gap-4 mb-6">
+          <button onclick="seleccionarRol('docente')" id="btnDocente" class="p-6 border-2 rounded-3xl text-center hover:border-indigo-500">👨‍🏫 Docente</button>
+          <button onclick="seleccionarRol('estudiante')" id="btnEstudiante" class="p-6 border-2 rounded-3xl text-center hover:border-indigo-500">🎓 Estudiante</button>
+        </div>
+
+        <input type="text" id="regNombre" placeholder="Nombre completo" class="w-full p-4 border border-gray-300 rounded-2xl mb-3">
+        <input type="email" id="regEmail" placeholder="Correo electrónico" class="w-full p-4 border border-gray-300 rounded-2xl mb-3">
+        <input type="password" id="regPassword" placeholder="Contraseña" class="w-full p-4 border border-gray-300 rounded-2xl mb-4">
+        <input type="text" id="regCarrera" placeholder="Carrera (opcional)" class="w-full p-4 border border-gray-300 rounded-2xl mb-6">
+
+        <button onclick="registrar()" class="w-full bg-green-600 hover:bg-green-700 text-white py-4 rounded-2xl font-bold text-lg">
+          Registrarse
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { loginUsuario, registrarUsuario, obtenerRolUsuario } from './js/auth.js';
+    import { GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { auth } from './js/firebase-config.js';
+
+    let rolSeleccionado = "";
+
+    window.seleccionarRol = (rol) => {
+      rolSeleccionado = rol;
+      document.getElementById('btnDocente').classList.toggle('border-indigo-600', rol === 'docente');
+      document.getElementById('btnEstudiante').classList.toggle('border-indigo-600', rol === 'estudiante');
+    };
+
+    window.mostrarLogin = () => {
+      document.getElementById('formLogin').classList.remove('hidden');
+      document.getElementById('formRegistro').classList.add('hidden');
+    };
+
+    window.mostrarRegistro = () => {
+      document.getElementById('formLogin').classList.add('hidden');
+      document.getElementById('formRegistro').classList.remove('hidden');
+    };
+
+    window.iniciarSesion = async () => {
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+
+      if (!email || !password) return alert("Ingrese correo y contraseña");
+
+      try {
+        await loginUsuario(email, password);
+        const user = auth.currentUser;
+        const rol = await obtenerRolUsuario(user.uid);
+
+        if (rol === "estudiante") {
+          window.location.href = "dashboard-estudiante.html";
+        } else {
+          window.location.href = "dashboard-docente.html";
+        }
+      } catch (error) {
+        alert("Error: " + error.message);
+      }
+    };
+
+    window.loginConGoogle = async () => {
+      const provider = new GoogleAuthProvider();
+      try {
+        const result = await signInWithPopup(auth, provider);
+        const rol = await obtenerRolUsuario(result.user.uid);
+        if (rol === "estudiante") {
+          window.location.href = "dashboard-estudiante.html";
+        } else {
+          window.location.href = "dashboard-docente.html";
+        }
+      } catch (error) {
+        alert("Error con Google: " + error.message);
+      }
+    };
+
+    window.registrar = async () => {
+      const nombre = document.getElementById('regNombre').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const password = document.getElementById('regPassword').value;
+      const carrera = document.getElementById('regCarrera').value.trim();
+
+      if (!nombre || !email || !password || !rolSeleccionado) {
+        alert("Complete todos los campos y seleccione rol");
+        return;
+      }
+
+      try {
+        await registrarUsuario(email, password, nombre, rolSeleccionado, carrera);
+        alert("✅ Cuenta creada exitosamente!");
+        mostrarLogin();
+      } catch (error) {
+        alert("Error: " + error.message);
+      }
+    };
+
+    window.onload = mostrarLogin;
+  </script>
+</body>
+</html>
