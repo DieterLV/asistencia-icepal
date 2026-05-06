@@ -54,6 +54,25 @@
         <input type="text" id="regNombre" placeholder="Nombre completo" class="w-full p-4 border border-gray-300 rounded-2xl mb-3">
         <input type="email" id="regEmail" placeholder="Correo electrónico" class="w-full p-4 border border-gray-300 rounded-2xl mb-3">
         <input type="password" id="regPassword" placeholder="Contraseña" class="w-full p-4 border border-gray-300 rounded-2xl mb-4">
+        
+        <div id="requisitosPassword" class="hidden bg-gray-50 p-4 rounded-2xl mb-4 text-sm">
+          <p class="font-semibold mb-3 text-gray-700">Requisitos de contraseña:</p>
+          <div class="space-y-2">
+            <div id="req-length" class="flex items-center gap-2">
+              <i class="fas fa-circle text-gray-300 text-xs"></i>
+              <span class="text-gray-600">Mínimo 8 caracteres</span>
+            </div>
+            <div id="req-uppercase" class="flex items-center gap-2">
+              <i class="fas fa-circle text-gray-300 text-xs"></i>
+              <span class="text-gray-600">Al menos una mayúscula (A-Z)</span>
+            </div>
+            <div id="req-number" class="flex items-center gap-2">
+              <i class="fas fa-circle text-gray-300 text-xs"></i>
+              <span class="text-gray-600">Al menos un número (0-9)</span>
+            </div>
+          </div>
+        </div>
+        
         <input type="text" id="regCarrera" placeholder="Carrera (opcional)" class="w-full p-4 border border-gray-300 rounded-2xl mb-6">
 
         <button onclick="registrar()" class="w-full bg-green-600 hover:bg-green-700 text-white py-4 rounded-2xl font-bold text-lg">
@@ -64,11 +83,28 @@
   </div>
 
   <script type="module">
-    import { loginUsuario, registrarUsuario, obtenerRolUsuario } from './js/auth.js';
-    import { GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-    import { auth } from './js/firebase-config.js';
+    import { 
+      loginUsuario, 
+      registrarUsuario, 
+      obtenerRolUsuario,
+      loginConGoogle,
+      traducirErrorFirebase,
+      validarEmail,
+      validarContraseña,
+      verificarRateLimit
+    } from './js/auth.js';
+    import { auth, onAuthStateChanged } from './js/firebase-config.js';
 
     let rolSeleccionado = "";
+
+    // ✅ Verificar si ya está autenticado
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        obtenerRolUsuario(user.uid).then(rol => {
+          window.location.href = rol === "estudiante" ? "dashboard-estudiante.html" : "dashboard-docente.html";
+        });
+      }
+    });
 
     window.seleccionarRol = (rol) => {
       rolSeleccionado = rol;
@@ -86,11 +122,35 @@
       document.getElementById('formRegistro').classList.remove('hidden');
     };
 
-    window.iniciarSesion = async () => {
+    window.iniciarSesion = async (e) => {
       const email = document.getElementById('loginEmail').value.trim();
       const password = document.getElementById('loginPassword').value;
 
-      if (!email || !password) return alert("Ingrese correo y contraseña");
+      // ✅ Validación básica
+      if (!email || !password) {
+        alert("⚠️ Ingresa correo y contraseña");
+        return;
+      }
+
+      // ✅ Validar email
+      if (!validarEmail(email)) {
+        alert("⚠️ El correo no es válido");
+        return;
+      }
+
+      // ✅ Rate limiting
+      const rateLimit = verificarRateLimit(`login_${email}`);
+      if (!rateLimit.permitido) {
+        alert(`❌ Demasiados intentos fallidos. Espera 15 minutos.\n(Intento ${rateLimit.intentos}/5)`);
+        return;
+      }
+
+      // ✅ Deshabilitar botón durante la solicitud
+      const btn = event?.target || document.querySelector('button[onclick="iniciarSesion()"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Ingresando...';
+      }
 
       try {
         await loginUsuario(email, password);
@@ -99,48 +159,117 @@
 
         if (rol === "estudiante") {
           window.location.href = "dashboard-estudiante.html";
-        } else {
+        } else if (rol === "docente") {
           window.location.href = "dashboard-docente.html";
         }
       } catch (error) {
-        alert("Error: " + error.message);
+        alert("❌ " + traducirErrorFirebase(error.code));
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = 'Entrar al Sistema';
+        }
       }
     };
 
-    window.loginConGoogle = async () => {
-      const provider = new GoogleAuthProvider();
+    window.loginConGoogle = async (e) => {
+      // ✅ Deshabilitar botón
+      const btn = event?.target || e;
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Conectando...';
+      }
+
       try {
-        const result = await signInWithPopup(auth, provider);
-        const rol = await obtenerRolUsuario(result.user.uid);
-        if (rol === "estudiante") {
-          window.location.href = "dashboard-estudiante.html";
-        } else {
-          window.location.href = "dashboard-docente.html";
-        }
+        const result = await loginConGoogle();
+        const rol = await obtenerRolUsuario(result.uid);
+        window.location.href = rol === "estudiante" ? "dashboard-estudiante.html" : "dashboard-docente.html";
       } catch (error) {
-        alert("Error con Google: " + error.message);
+        alert("❌ Error con Google: " + error.message);
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fab fa-google text-red-500 text-xl"></i> <span>Continuar con Google</span>';
+        }
       }
     };
 
-    window.registrar = async () => {
+    window.registrar = async (e) => {
       const nombre = document.getElementById('regNombre').value.trim();
       const email = document.getElementById('regEmail').value.trim();
       const password = document.getElementById('regPassword').value;
       const carrera = document.getElementById('regCarrera').value.trim();
 
+      // ✅ Validación básica
       if (!nombre || !email || !password || !rolSeleccionado) {
-        alert("Complete todos los campos y seleccione rol");
+        alert("⚠️ Completa todos los campos y selecciona un rol");
         return;
+      }
+
+      // ✅ Validar email
+      if (!validarEmail(email)) {
+        alert("⚠️ El correo electrónico no es válido");
+        return;
+      }
+
+      // ✅ Validar contraseña
+      const validPassword = validarContraseña(password);
+      if (!validPassword.valida) {
+        let msg = "⚠️ La contraseña debe tener:\n";
+        if (validPassword.errores.longitud) msg += "- Mínimo 8 caracteres\n";
+        if (validPassword.errores.mayuscula) msg += "- Al menos una mayúscula\n";
+        if (validPassword.errores.numero) msg += "- Al menos un número\n";
+        alert(msg);
+        return;
+      }
+
+      // ✅ Deshabilitar botón
+      const btn = event?.target;
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Registrando...';
       }
 
       try {
         await registrarUsuario(email, password, nombre, rolSeleccionado, carrera);
-        alert("✅ Cuenta creada exitosamente!");
+        alert("✅ Cuenta creada exitosamente! Inicia sesión.");
         mostrarLogin();
+        document.getElementById('loginEmail').value = email;
       } catch (error) {
-        alert("Error: " + error.message);
+        alert("❌ " + traducirErrorFirebase(error.code));
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = 'Registrarse';
+        }
       }
     };
+
+    // Mostrar/validar requisitos en tiempo real
+    document.getElementById('regPassword').addEventListener('input', (e) => {
+      const password = e.target.value;
+      const requisitos = document.getElementById('requisitosPassword');
+      
+      if (password.length > 0) {
+        requisitos.classList.remove('hidden');
+      } else {
+        requisitos.classList.add('hidden');
+      }
+
+      const lenCheck = password.length >= 8;
+      document.getElementById('req-length').querySelector('i').className = lenCheck 
+        ? 'fas fa-check-circle text-green-500' 
+        : 'fas fa-circle text-gray-300 text-xs';
+
+      const upCheck = /[A-Z]/.test(password);
+      document.getElementById('req-uppercase').querySelector('i').className = upCheck 
+        ? 'fas fa-check-circle text-green-500' 
+        : 'fas fa-circle text-gray-300 text-xs';
+
+      const numCheck = /[0-9]/.test(password);
+      document.getElementById('req-number').querySelector('i').className = numCheck 
+        ? 'fas fa-check-circle text-green-500' 
+        : 'fas fa-circle text-gray-300 text-xs';
+    });
 
     window.onload = mostrarLogin;
   </script>

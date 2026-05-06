@@ -69,25 +69,43 @@
   </div>
 
   <script type="module">
-    import { auth } from './js/firebase-config.js';
-    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { auth, onAuthStateChanged } from './js/firebase-config.js';
 
-    onAuthStateChanged(auth, (user) => {
+    onAuthStateChanged(auth, async (user) => {
       if (!user) {
         window.location.href = "login.html";
         return;
       }
 
+      // ✅ Importar función de auth
+      const { obtenerRolUsuario } = await import('./js/auth.js');
+      const rol = await obtenerRolUsuario(user.uid);
+      
+      // ✅ Solo estudiantes pueden acceder
+      if (rol !== "estudiante") {
+        alert("⛔ Acceso denegado. Solo estudiantes pueden ver esta página.");
+        window.location.href = "dashboard-docente.html";
+        return;
+      }
+
       document.getElementById('nombreEstudiante').textContent = user.email.split('@')[0];
-      document.getElementById('carreraEstudiante').textContent = "Sistemas"; // Luego lo sacaremos de Firestore
+      document.getElementById('carreraEstudiante').textContent = "Sistemas";
     });
 
     window.irARegistrarAsistencia = () => {
       window.location.href = "asistencia.html";
     };
 
-    window.cerrarSesion = () => {
-      if (confirm("¿Cerrar sesión?")) window.location.href = "login.html";
+    window.cerrarSesion = async () => {
+      if (confirm("¿Estás seguro de que deseas cerrar sesión?")) {
+        try {
+          const { cerrarSesion } = await import('./js/auth.js');
+          await cerrarSesion();
+          window.location.href = "login.html";
+        } catch (error) {
+          alert("Error al cerrar sesión: " + error.message);
+        }
+      }
     };
   </script>
 </body>
